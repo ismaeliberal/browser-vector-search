@@ -1,0 +1,402 @@
+---
+alwaysApply: false
+globs: app/**/*
+description: "Patrones para Next.js App Router - pages, layouts, loading, error, API routes"
+---
+
+# App Router Patterns - Código en app/
+
+## Responsabilidades de app/
+
+**app/** es SOLO para estructura de routing de Next.js:
+
+- Pages (`page.tsx`)
+- Layouts (`layout.tsx`)
+- Loading states (`loading.tsx`)
+- Error boundaries (`error.tsx`)
+- Not found pages (`not-found.tsx`)
+- API Routes (`app/api/`)
+- Lógica de fetch de datos en Server Components
+
+**NO pongas aquí:**
+
+- Componentes reutilizables → `src/features/` o `src/shared/`
+- Hooks → `src/features/` o `src/shared/`
+- Lógica de negocio → `src/features/[feature]/services/`
+- Types → `src/features/` o `src/shared/`
+
+## Pages (page.tsx)
+
+### Reglas
+
+- **Server Components por defecto** (sin 'use client')
+- Fetch de datos directamente en el componente
+- Importa componentes de `src/features/`
+- Mantén la lógica mínima (delegala a features)
+
+```typescript
+// ✅ CORRECTO: app/products/page.tsx
+import { ProductList } from "@/features/products";
+import { db } from "@/lib/database";
+
+export default async function ProductsPage() {
+  // Fetch de datos en Server Component
+  const products = await db.query.products.findMany();
+
+  // Delega el rendering a componente del feature
+  return <ProductList products={products} />;
+}
+
+// ❌ INCORRECTO: Lógica compleja en page
+export default async function ProductsPage() {
+  const products = await db.query.products.findMany();
+
+  // ❌ NO: HTML directo complejo
+  return (
+    <div>
+      {products.map((product) => (
+        <div key={product.id}>{/* Mucho código aquí... */}</div>
+      ))}
+    </div>
+  );
+}
+```
+
+### Ejemplo con Server Actions
+
+```typescript
+// app/products/page.tsx
+import { ProductList } from "@/features/products";
+import { createProduct } from "@/features/products/services/products.actions";
+import { db } from "@/lib/database";
+
+export default async function ProductsPage() {
+  const products = await db.query.products.findMany();
+
+  return (
+    <div>
+      <form action={createProduct}>
+        <input name="name" required />
+        <button type="submit">Create</button>
+      </form>
+      <ProductList products={products} />
+    </div>
+  );
+}
+```
+
+### Ejemplo con Search Params
+
+```typescript
+// app/products/page.tsx
+import { ProductList } from "@/features/products";
+
+interface Props {
+  searchParams: Promise<{ category?: string; page?: string }>;
+}
+
+export default async function ProductsPage({ searchParams }: Props) {
+  const params = await searchParams;
+  const category = params.category;
+  const page = parseInt(params.page || "1");
+
+  const products = await db.query.products.findMany({
+    where: category ? eq(products.category, category) : undefined,
+    limit: 20,
+    offset: (page - 1) * 20,
+  });
+
+  return <ProductList products={products} />;
+}
+```
+
+## Layouts (layout.tsx)
+
+### Reglas
+
+- Envuelven páginas y sub-rutas
+- Server Components por defecto
+- Importa componentes de features para navegación/sidebars
+
+```typescript
+// ✅ CORRECTO: app/products/layout.tsx
+import { ProductsNavigation } from "@/features/products";
+
+interface Props {
+  children: React.ReactNode;
+}
+
+export default function ProductsLayout({ children }: Props) {
+  return (
+    <div className="flex">
+      <ProductsNavigation />
+      <main className="flex-1">{children}</main>
+    </div>
+  );
+}
+```
+
+### Layout Raíz
+
+```typescript
+// app/layout.tsx
+import { Inter } from "next/font/google";
+import { AppProviders } from "@/core/providers/AppProviders";
+import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"] });
+
+export const metadata = {
+  title: "My App",
+  description: "Description",
+};
+
+export default function RootLayout({ children }: Props) {
+  return (
+    <html lang="es">
+      <body className={inter.className}>
+        <AppProviders>{children}</AppProviders>
+      </body>
+    </html>
+  );
+}
+```
+
+## Loading States (loading.tsx)
+
+### Reglas
+
+- Muestra mientras la page.tsx carga
+- Puede importar Spinner de shared
+
+```typescript
+// ✅ CORRECTO: app/products/loading.tsx
+import { Spinner } from "@/shared/components/ui/Spinner";
+
+export default function ProductsLoading() {
+  return (
+    <div className="flex items-center justify-center min-h-screen">
+      <Spinner />
+    </div>
+  );
+}
+```
+
+## Error Boundaries (error.tsx)
+
+### Reglas
+
+- **DEBE ser Client Component** (`'use client'`)
+- Captura errores en la ruta
+- Puede importar componentes de shared
+
+```typescript
+// ✅ CORRECTO: app/products/error.tsx
+"use client";
+
+import { useEffect } from "react";
+import { Button } from "@/shared/components/ui/Button";
+
+interface Props {
+  error: Error & { digest?: string };
+  reset: () => void;
+}
+
+export default function ProductsError({ error, reset }: Props) {
+  useEffect(() => {
+    console.error("Products error:", error);
+  }, [error]);
+
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen">
+      <h2 className="text-2xl font-bold mb-4">Something went wrong!</h2>
+      <p className="mb-4">{error.message}</p>
+      <Button onClick={reset}>Try again</Button>
+    </div>
+  );
+}
+```
+
+## Not Found (not-found.tsx)
+
+```typescript
+// ✅ CORRECTO: app/products/not-found.tsx
+import Link from "next/link";
+import { Button } from "@/shared/components/ui/Button";
+
+export default function ProductNotFound() {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen">
+      <h2 className="text-2xl font-bold mb-4">Product Not Found</h2>
+      <Link href="/products">
+        <Button>Back to Products</Button>
+      </Link>
+    </div>
+  );
+}
+```
+
+## API Routes (app/api/)
+
+### Reglas
+
+- Usa Route Handlers (`route.ts`)
+- Delega lógica compleja a `src/features/[feature]/services/`
+- Retorna Response con NextResponse
+
+```typescript
+// ✅ CORRECTO: app/api/products/route.ts
+import { NextResponse } from "next/server";
+import { db } from "@/lib/database";
+
+export async function GET() {
+  try {
+    const products = await db.query.products.findMany();
+    return NextResponse.json(products);
+  } catch (error) {
+    return NextResponse.json(
+      { error: "Failed to fetch products" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const product = await db.insert(products).values(body).returning();
+    return NextResponse.json(product[0], { status: 201 });
+  } catch (error) {
+    return NextResponse.json(
+      { error: "Failed to create product" },
+      { status: 500 }
+    );
+  }
+}
+```
+
+### API Route con Lógica Compleja (delegar a service)
+
+```typescript
+// ✅ CORRECTO: app/api/products/route.ts
+import { NextResponse } from "next/server";
+import { ProductsService } from "@/features/products/services/products.service";
+
+export async function GET() {
+  try {
+    // Delega lógica compleja al service
+    const products = await ProductsService.getAll();
+    return NextResponse.json(products);
+  } catch (error) {
+    return NextResponse.json(
+      { error: "Failed to fetch products" },
+      { status: 500 }
+    );
+  }
+}
+```
+
+### API Route con Dynamic Segment
+
+```typescript
+// ✅ CORRECTO: app/api/products/[id]/route.ts
+import { NextResponse } from "next/server";
+import { db } from "@/lib/database";
+
+interface Params {
+  params: Promise<{ id: string }>;
+}
+
+export async function GET(request: Request, { params }: Params) {
+  const { id } = await params;
+
+  const product = await db.query.products.findFirst({
+    where: eq(products.id, id),
+  });
+
+  if (!product) {
+    return NextResponse.json({ error: "Product not found" }, { status: 404 });
+  }
+
+  return NextResponse.json(product);
+}
+
+export async function DELETE(request: Request, { params }: Params) {
+  const { id } = await params;
+
+  await db.delete(products).where(eq(products.id, id));
+
+  return NextResponse.json({ success: true });
+}
+```
+
+## Imports Correctos en app/
+
+```typescript
+// ✅ CORRECTO: Imports permitidos en app/
+
+// Componentes de features
+import { ProductList } from "@/features/products";
+import { useAuth } from "@/features/authentication";
+
+// Componentes de shared
+import { Button } from "@/shared/components/ui/Button";
+
+// Core
+import { API_URL } from "@/core/config/env";
+
+// Next.js
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+// ❌ PROHIBIDO: Detalles internos de features
+import { validateProductSKU } from "@/features/products/utils/validateProductSKU";
+// Usa: import desde el index.ts del feature
+```
+
+## Patrón Completo: Page + Layout + Loading + Error
+
+```
+app/products/
+├── page.tsx           # Fetch datos + render ProductList
+├── layout.tsx         # ProductsNavigation + children
+├── loading.tsx        # Spinner mientras carga
+├── error.tsx          # Error boundary
+└── not-found.tsx      # 404 específico
+```
+
+## Metadata
+
+```typescript
+// app/products/page.tsx
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Products",
+  description: "Browse our products",
+};
+
+// O dinámico
+export async function generateMetadata({ params }): Promise<Metadata> {
+  const { id } = await params;
+  const product = await db.query.products.findFirst({
+    where: eq(products.id, id),
+  });
+
+  return {
+    title: product.name,
+    description: product.description,
+  };
+}
+```
+
+## Checklist al Crear/Editar en app/
+
+- [ ] ¿Es realmente específico de routing? (si no → features)
+- [ ] ¿Los Server Components NO tienen 'use client'?
+- [ ] ¿Los Error boundaries SÍ tienen 'use client'?
+- [ ] ¿Importo componentes de features/shared? (no HTML complejo)
+- [ ] ¿Delego lógica de negocio a services?
+- [ ] ¿Los params son awaited correctamente? (Next.js 15+)
+- [ ] ¿Los searchParams son awaited correctamente? (Next.js 15+)
+- [ ] ¿NO importo detalles internos de features?

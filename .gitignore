@@ -39,3 +39,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# sqlite wasm
+public/sqlite3.wasm
+public/sqlite3-worker1-promiser.js
+public/sqlite3-worker1.js
+public/sqlite3-opfs-async-proxy.js
+public/sqlite3.js
+
+# playwright
+playwright-report/
+test-results/

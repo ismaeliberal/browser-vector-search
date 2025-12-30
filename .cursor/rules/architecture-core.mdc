@@ -1,0 +1,191 @@
+---
+alwaysApply: true
+description: "Reglas fundamentales de arquitectura feature-based para Next.js App Router"
+---
+
+# Arquitectura Core - Siempre Aplicar
+
+## Estructura del Proyecto
+
+```
+app/                    # Next.js App Router (pages, layouts, API routes)
+src/
+├── features/          # Módulos de negocio independientes
+├── shared/            # Código reutilizable entre features
+└── core/              # Configuración y lógica central
+```
+
+## Regla de Oro: ¿Dónde va este código?
+
+1. **¿Es específico de Next.js routing?** → `app/`
+   - page.tsx, layout.tsx, loading.tsx, error.tsx, not-found.tsx
+   - API Routes (app/api/)
+   - Lógica de fetch de datos en Server Components
+
+2. **¿Pertenece a UNA funcionalidad de negocio?** → `src/features/[feature-name]/`
+   - Componentes del feature (Client/Server Components)
+   - Hooks personalizados
+   - Services y Server Actions
+   - Types e interfaces
+   - Utilidades específicas
+
+3. **¿Se usa en 2+ features?** → `src/shared/`
+   - Componentes UI genéricos
+   - Hooks genéricos
+   - Utilidades compartidas
+   - Types compartidos
+
+4. **¿Es configuración o setup global?** → `src/core/`
+   - Variables de entorno
+   - Constantes globales
+   - Providers globales
+
+## Reglas de Dependencia
+
+### ✅ PERMITIDO
+- `app/` → puede importar de `features/`, `shared/`, `core/`
+- `features/` → puede importar de `shared/`, `core/`, otros `features/` (solo API pública via index.ts)
+- `shared/` → puede importar de `core/`
+- `core/` → solo imports externos (no depende de nada interno)
+
+### ❌ PROHIBIDO
+- `features/` NO puede importar de `app/`
+- `shared/` NO puede importar de `features/`
+- `core/` NO puede importar de `features/` o `shared/`
+- NO importar detalles internos de features (solo via index.ts)
+
+```typescript
+// ❌ PROHIBIDO: Import directo de internals de otro feature
+import { validatePassword } from '@/features/authentication/utils/validators';
+
+// ✅ CORRECTO: Import de API pública
+import { useAuth } from '@/features/authentication';
+```
+
+## Árbol de Decisión Rápido
+
+```
+¿Dónde pongo este código?
+
+1. ¿Es un Page/Layout/Loading/Error de Next.js?
+   → app/[ruta]/
+
+2. ¿Es una API Route?
+   → app/api/[ruta]/
+
+3. ¿Es un test?
+   → src/features/[feature]/__tests__/
+
+4. ¿Es específico de una funcionalidad de negocio?
+   ├─ ¿Es un componente?
+   │  ├─ ¿Se repite 2+ veces DENTRO del mismo feature?
+   │  │  └─ SÍ → src/features/[feature]/components/ui/
+   │  ├─ ¿Tiene lógica de negocio específica del feature?
+   │  │  └─ SÍ → src/features/[feature]/components/
+   │  └─ ¿Es UI genérico (usado en 2+ features)?
+   │     └─ SÍ → src/shared/components/ui/
+   ├─ ¿Es un hook?
+   │  ├─ ¿Es específico del feature? → src/features/[feature]/hooks/
+   │  └─ ¿Es genérico? → src/shared/hooks/
+   ├─ ¿Es lógica de datos/Server Action? → src/features/[feature]/services/
+   ├─ ¿Es un type? → src/features/[feature]/types/
+   └─ ¿Es una utility? → src/features/[feature]/utils/
+
+5. ¿Se usa en 2+ features?
+   → src/shared/
+
+6. ¿Es configuración global?
+   → src/core/
+```
+
+## Cuándo Mover Código
+
+### Dentro del Mismo Feature (a components/ui/)
+**Regla:** Cuando se repite 2+ veces DENTRO del mismo feature
+
+```
+# Primera vez: Componente inline o único
+src/features/products/components/ProductCard.tsx
+  → Badge inline en JSX
+
+# Segunda vez (se repite): EXTRAER a components/ui/
+src/features/products/components/ui/ProductBadge.tsx
+```
+
+### De Feature a Shared
+**Regla:** Cuando necesitas el mismo código en 2+ features DIFERENTES
+
+```
+# Primera vez: Queda en el feature (aunque esté en ui/)
+src/features/products/components/ui/ProductBadge.tsx
+
+# Segunda vez (OTRO feature lo necesita): MOVER y GENERALIZAR a shared
+src/shared/components/ui/Badge/
+├── Badge.tsx
+└── index.ts
+```
+
+### De Shared a Feature
+**Regla:** Cuando código compartido se vuelve específico de negocio
+
+```
+# Si Badge ahora necesita lógica específica de productos: MOVER a feature
+src/features/products/components/ProductBadge.tsx
+```
+
+## Estructura Interna de Features
+
+```
+src/features/[nombre-feature]/
+├── components/         # Componentes visuales (Client/Server)
+│   └── ui/            # Componentes UI reutilizables DENTRO del feature (2+ usos)
+├── hooks/             # React hooks del feature
+├── services/          # Lógica de negocio, API calls, Server Actions
+├── types/             # TypeScript types
+├── utils/             # Funciones auxiliares
+├── __tests__/         # Tests (misma estructura interna)
+└── index.ts           # API pública - SOLO exportar lo que otros pueden usar
+```
+
+## Patrón App Router + Features
+
+```typescript
+// ✅ app/products/page.tsx - Server Component obtiene datos
+import { ProductList } from '@/features/products';
+
+export default async function ProductsPage() {
+  const products = await db.query.products.findMany();
+  return <ProductList products={products} />;
+}
+
+// ✅ src/features/products/components/ProductList.tsx
+'use client'
+export function ProductList({ products }) {
+  // Lógica del componente...
+}
+```
+
+## Server Actions
+
+**Ubicación:** `src/features/[feature]/services/[name].actions.ts`
+
+```typescript
+// src/features/products/services/products.actions.ts
+'use server'
+
+import { revalidatePath } from 'next/cache';
+
+export async function createProduct(formData: FormData) {
+  // Lógica...
+  revalidatePath('/products');
+}
+```
+
+## Recordatorios Críticos
+
+1. **SIEMPRE exporta via index.ts** en features
+2. **NO importes detalles internos** de otros features
+3. **Extrae componentes UI repetidos** (2+ veces) a `components/ui/` dentro del feature
+4. **Mueve a shared** cuando se use en 2+ features (diferentes features)
+5. **Features NO importan de app/**
+6. **Tests van en __tests__/** dentro del feature

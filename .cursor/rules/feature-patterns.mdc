@@ -1,0 +1,520 @@
+---
+alwaysApply: false
+globs: src/features/**/*
+description: "Patrones y convenciones para código dentro de features"
+---
+
+# Feature Patterns - Código en src/features/
+
+## Estructura del Feature
+
+Estás trabajando en un **feature** = funcionalidad de negocio completa.
+
+```
+src/features/[nombre-feature]/
+├── components/         # Componentes SOLO de este feature
+│   └── ui/            # Componentes UI reutilizables DENTRO del feature (2+ usos)
+├── hooks/             # Hooks SOLO de este feature
+├── services/          # Lógica de negocio, API calls, Server Actions
+├── types/             # Types SOLO de este feature
+├── utils/             # Utils SOLO de este feature
+├── __tests__/         # Tests (replica estructura del feature)
+└── index.ts           # API pública del feature
+```
+
+## Componentes (components/)
+
+### Reglas
+
+- Client Components: Agregar `'use client'` al inicio
+- Server Components: Sin directiva (por defecto)
+- **Solo componentes específicos de este feature**
+- Si se usa en otro feature → **MOVER a src/shared/**
+
+### Estructura Interna de Componentes
+
+```
+src/features/products/components/
+├── ProductList.tsx          # Componente principal/página
+├── ProductCard.tsx          # Componente extraído (usado múltiples veces)
+├── ProductFilters.tsx       # Otro componente principal
+└── ui/                      # UI components específicos del feature (se repiten)
+    ├── ProductBadge.tsx
+    ├── ProductPrice.tsx
+    └── ProductStatus.tsx
+```
+
+### Regla de Extracción dentro del Feature
+
+**SIEMPRE extrae un componente si:**
+
+1. ✅ Se repite **2+ veces** dentro del MISMO feature
+2. ✅ Tiene **3+ líneas de JSX**
+3. ✅ Tiene lógica reutilizable específica del dominio
+
+**Ubicación:**
+
+- Si es UI puro (sin lógica compleja) → `components/ui/`
+- Si tiene lógica del feature → `components/`
+
+```tsx
+// ✅ CORRECTO: Extracción de componente repetido
+// src/features/products/components/ui/ProductBadge.tsx
+interface Props {
+  status: "active" | "draft" | "archived";
+}
+
+export function ProductBadge({ status }: Props) {
+  const colors = {
+    active: "bg-green-100 text-green-800",
+    draft: "bg-yellow-100 text-yellow-800",
+    archived: "bg-gray-100 text-gray-800",
+  };
+
+  return (
+    <span className={`px-2 py-1 rounded text-xs ${colors[status]}`}>
+      {status}
+    </span>
+  );
+}
+
+// ✅ CORRECTO: Usar en múltiples lugares
+// src/features/products/components/ProductCard.tsx
+import { ProductBadge } from "./ui/ProductBadge";
+
+export function ProductCard({ product }) {
+  return (
+    <div>
+      <h3>{product.name}</h3>
+      <ProductBadge status={product.status} />
+    </div>
+  );
+}
+
+// src/features/products/components/ProductList.tsx
+import { ProductBadge } from "./ui/ProductBadge";
+
+export function ProductList({ products }) {
+  return (
+    <div>
+      {products.map((p) => (
+        <div key={p.id}>
+          <span>{p.name}</span>
+          <ProductBadge status={p.status} />
+        </div>
+      ))}
+    </div>
+  );
+}
+```
+
+### ❌ ANTI-PATRÓN: No Extraer Componentes Repetidos
+
+```tsx
+// ❌ MALO: Código JSX repetido sin extraer
+// src/features/products/components/ProductCard.tsx
+export function ProductCard({ product }) {
+  return (
+    <div>
+      <h3>{product.name}</h3>
+      {/* ❌ Este badge se repite en 3 lugares */}
+      <span
+        className={`px-2 py-1 rounded text-xs ${
+          product.status === "active"
+            ? "bg-green-100 text-green-800"
+            : product.status === "draft"
+            ? "bg-yellow-100 text-yellow-800"
+            : "bg-gray-100 text-gray-800"
+        }`}
+      >
+        {product.status}
+      </span>
+    </div>
+  );
+}
+
+// ❌ MALO: Código duplicado en otro componente
+// src/features/products/components/ProductList.tsx
+export function ProductList({ products }) {
+  return (
+    <div>
+      {products.map((p) => (
+        <div key={p.id}>
+          <span>{p.name}</span>
+          {/* ❌ Mismo código duplicado */}
+          <span
+            className={`px-2 py-1 rounded text-xs ${
+              p.status === "active"
+                ? "bg-green-100 text-green-800"
+                : p.status === "draft"
+                ? "bg-yellow-100 text-yellow-800"
+                : "bg-gray-100 text-gray-800"
+            }`}
+          >
+            {p.status}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+```
+
+### Ejemplos de Componentes a Extraer
+
+```tsx
+// ✅ EXTRAER: Se repite 2+ veces dentro del feature
+src / features / products / components / ui / ProductBadge.tsx;
+src / features / products / components / ui / ProductPrice.tsx;
+src / features / products / components / ui / ProductRating.tsx;
+
+// ✅ CORRECTO: Componente específico del feature
+src / features / products / components / ProductCard.tsx;
+src / features / products / components / ProductFilters.tsx;
+
+// ❌ INCORRECTO: Componente genérico (mover a shared)
+src / features / products / components / Button.tsx; // → src/shared/components/ui/
+src / features / products / components / Badge.tsx; // → src/shared/components/ui/
+```
+
+### Cuándo Mover de Feature a Shared
+
+**Solo mover a shared si:**
+
+1. El componente se necesita en **OTRO feature diferente**
+2. El componente es completamente **genérico** (sin lógica específica del dominio)
+
+```tsx
+// 1. Componente dentro del feature (usado 3 veces en products)
+src / features / products / components / ui / ProductBadge.tsx;
+
+// 2. Otro feature necesita badges → MOVER y GENERALIZAR
+src / shared / components / ui / Badge / Badge.tsx;
+
+// 3. Ahora productos usa el Badge genérico
+import { Badge } from "@/shared/components/ui/Badge";
+```
+
+### Ejemplo Completo de Extracción
+
+```typescript
+// ✅ CORRECTO: src/features/products/components/ui/ProductPrice.tsx
+interface Props {
+  price: number;
+  discountPrice?: number;
+}
+
+export function ProductPrice({ price, discountPrice }: Props) {
+  const formatPrice = (value: number) => {
+    return new Intl.NumberFormat("es-ES", {
+      style: "currency",
+      currency: "EUR",
+    }).format(value);
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      {discountPrice ? (
+        <>
+          <span className="line-through text-gray-500">
+            {formatPrice(price)}
+          </span>
+          <span className="font-bold text-red-600">
+            {formatPrice(discountPrice)}
+          </span>
+        </>
+      ) : (
+        <span className="font-bold">{formatPrice(price)}</span>
+      )}
+    </div>
+  );
+}
+
+// ✅ USAR en múltiples componentes
+// src/features/products/components/ProductCard.tsx
+import { ProductPrice } from "./ui/ProductPrice";
+
+export function ProductCard({ product }) {
+  return (
+    <div>
+      <h3>{product.name}</h3>
+      <ProductPrice
+        price={product.price}
+        discountPrice={product.discountPrice}
+      />
+    </div>
+  );
+}
+```
+
+### Ejemplo de Client Component
+
+```typescript
+"use client";
+
+import { Button } from "@/shared/components/ui/Button";
+import { useProducts } from "../hooks/useProducts";
+import { ProductCard } from "./ProductCard"; // Componente extraído
+
+export function ProductList({ initialProducts }) {
+  const { products } = useProducts(initialProducts);
+
+  return (
+    <div>
+      {products.map((product) => (
+        <ProductCard key={product.id} product={product} />
+      ))}
+    </div>
+  );
+}
+```
+
+## Hooks (hooks/)
+
+### Reglas
+
+- **Solo hooks específicos de este feature**
+- Prefijo `use` obligatorio
+- Si se usa en otro feature → **MOVER a src/shared/hooks/**
+
+```typescript
+// ✅ CORRECTO: Hook específico del feature
+src / features / products / hooks / useProducts.ts;
+src / features / products / hooks / useProductFilters.ts;
+
+// ❌ INCORRECTO: Hook genérico
+src / features / products / hooks / useDebounce.ts; // → src/shared/hooks/
+```
+
+### Ejemplo de Hook
+
+```typescript
+// src/features/products/hooks/useProducts.ts
+import { useState, useEffect } from "react";
+import type { Product } from "../types/product.types";
+
+export function useProducts(initial: Product[]) {
+  const [products, setProducts] = useState<Product[]>(initial);
+
+  // Lógica específica de productos...
+
+  return { products, setProducts };
+}
+```
+
+## Services (services/)
+
+### Reglas
+
+- Lógica de negocio del feature
+- Llamadas API
+- Transformaciones de datos
+- **Server Actions** van en `*.actions.ts`
+
+```typescript
+// ✅ CORRECTO: Estructura de services
+src/features/products/services/
+├── products.service.ts       # Lógica de datos
+├── products.actions.ts       # Server Actions ('use server')
+└── products.validation.ts    # Validaciones
+```
+
+### Ejemplo de Server Actions
+
+```typescript
+// src/features/products/services/products.actions.ts
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/database";
+
+export async function createProduct(formData: FormData) {
+  const name = formData.get("name") as string;
+  const price = Number(formData.get("price"));
+
+  await db.insert(products).values({ name, price });
+
+  revalidatePath("/products");
+  return { success: true };
+}
+
+export async function updateProduct(id: string, formData: FormData) {
+  // Lógica de actualización...
+  revalidatePath("/products");
+  revalidatePath(`/products/${id}`);
+}
+
+export async function deleteProduct(id: string) {
+  await db.delete(products).where(eq(products.id, id));
+  revalidatePath("/products");
+}
+```
+
+### Ejemplo de Service (no Server Action)
+
+```typescript
+// src/features/products/services/products.service.ts
+import type { Product } from "../types/product.types";
+
+export class ProductsService {
+  static async getAll(): Promise<Product[]> {
+    const res = await fetch("/api/products");
+    return res.json();
+  }
+
+  static formatPrice(price: number): string {
+    return new Intl.NumberFormat("es-ES", {
+      style: "currency",
+      currency: "EUR",
+    }).format(price);
+  }
+}
+```
+
+## Types (types/)
+
+### Reglas
+
+- **Solo types específicos de este feature**
+- Usar suffix `.types.ts`
+- Si se usa en otro feature → **MOVER a src/shared/types/**
+
+```typescript
+// ✅ CORRECTO: Types del feature
+// src/features/products/types/product.types.ts
+
+export interface Product {
+  id: string;
+  name: string;
+  price: number;
+  category: string;
+}
+
+export interface ProductFilters {
+  category?: string;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+export type ProductStatus = "active" | "draft" | "archived";
+```
+
+## Utils (utils/)
+
+### Reglas
+
+- **Solo funciones específicas de este feature**
+- Funciones puras preferentemente
+- Si se usa en otro feature → **MOVER a src/shared/utils/**
+
+```typescript
+// ✅ CORRECTO: Util específica del feature
+// src/features/products/utils/validateProductSKU.ts
+
+export function validateProductSKU(sku: string): boolean {
+  // Lógica específica de validación de SKU de productos
+  return /^PROD-\d{6}$/.test(sku);
+}
+
+// ❌ INCORRECTO: Función genérica
+// src/features/products/utils/formatDate.ts  → src/shared/utils/
+```
+
+## Tests (**tests**/)
+
+### Reglas
+
+- **Todos los tests del feature van aquí**
+- Replica la estructura de carpetas del feature
+- Usar sufijos `.test.ts` o `.test.tsx`
+
+```
+src/features/products/__tests__/
+├── components/
+│   ├── ProductCard.test.tsx
+│   └── ProductList.test.tsx
+├── hooks/
+│   └── useProducts.test.ts
+├── services/
+│   ├── products.service.test.ts
+│   └── products.actions.test.ts
+└── utils/
+    └── validateProductSKU.test.ts
+```
+
+### Ejemplo de Test
+
+```typescript
+// src/features/products/__tests__/utils/validateProductSKU.test.ts
+import { validateProductSKU } from "../../utils/validateProductSKU";
+
+describe("validateProductSKU", () => {
+  it("validates correct SKU format", () => {
+    expect(validateProductSKU("PROD-123456")).toBe(true);
+  });
+
+  it("rejects invalid SKU format", () => {
+    expect(validateProductSKU("invalid")).toBe(false);
+  });
+});
+```
+
+## API Pública (index.ts)
+
+### Reglas
+
+- **SOLO exportar lo que otros features pueden usar**
+- NO exportar detalles internos
+- Facilita refactoring interno sin romper dependencias
+
+```typescript
+// ✅ CORRECTO: src/features/products/index.ts
+export { ProductList } from "./components/ProductList";
+export { ProductCard } from "./components/ProductCard";
+export { useProducts } from "./hooks/useProducts";
+export { createProduct, updateProduct } from "./services/products.actions";
+export type { Product, ProductFilters } from "./types/product.types";
+
+// ❌ NO exportar detalles internos
+// NO: export { validateProductSKU } from './utils/validateProductSKU';
+// NO: export { ProductsService } from './services/products.service';
+```
+
+## Imports Correctos
+
+```typescript
+// ✅ CORRECTO: Imports permitidos en un feature
+
+// De shared (componentes UI genéricos)
+import { Button } from "@/shared/components/ui/Button";
+import { useDebounce } from "@/shared/hooks/useDebounce";
+
+// De core (configuración)
+import { API_URL } from "@/core/config/env";
+
+// De otro feature (solo API pública via index.ts)
+import { useAuth, type User } from "@/features/authentication";
+
+// Interno del mismo feature (path relativo)
+import { useProducts } from "../hooks/useProducts";
+import type { Product } from "../types/product.types";
+
+// ❌ PROHIBIDO: Detalles internos de otro feature
+import { validatePassword } from "@/features/authentication/utils/validators";
+
+// ❌ PROHIBIDO: Importar de app/
+import { ProductsPage } from "@/app/products/page";
+```
+
+## Checklist al Crear/Editar Feature
+
+- [ ] ¿El código es específico de ESTE feature? (si no → shared)
+- [ ] **¿Hay componentes UI que se repiten 2+ veces?** → Extraer a `components/ui/`
+- [ ] **¿Hay JSX duplicado de 3+ líneas?** → Extraer a componente
+- [ ] ¿Los componentes tienen `'use client'` si usan hooks?
+- [ ] ¿Las Server Actions tienen `'use server'`?
+- [ ] ¿Los types son específicos del feature?
+- [ ] ¿Las utils son específicas del feature?
+- [ ] ¿Los imports son correctos? (no imports de app/, no internals de features)
+- [ ] ¿Exporto en index.ts solo lo público?
+- [ ] ¿Los tests están en **tests**/?
