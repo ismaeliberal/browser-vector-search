@@ -159,6 +159,17 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
     setError(null);
   }, []);
 
+  // Delete entire database
+  const deleteDatabase = useCallback(async (): Promise<void> => {
+    try {
+      await db.deleteDatabase();
+    } catch (err: any) {
+      console.error("Error deleting database:", err);
+      setError(err.message || "Failed to delete database");
+      throw err;
+    }
+  }, []);
+
   const value: DbContextType = {
     isReady,
     isLoading,
@@ -171,6 +182,7 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
     combinedSearchResults,
     hasVectorSearch,
     clearSearch,
+    deleteDatabase,
   };
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;

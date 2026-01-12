@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { notifications } from "@/lib/toast";
 import type { DbContextType } from "@/lib/database/db.types";
 
@@ -10,17 +9,9 @@ interface UseAddItemFormProps {
 }
 
 export function useAddItemForm({ db, onItemAdded }: UseAddItemFormProps) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-
-  const handleAddItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !description.trim()) return;
-
+  const handleAddItem = async (title: string, description: string) => {
     try {
       await db.addItem(title, description);
-      setTitle("");
-      setDescription("");
       await onItemAdded?.();
       notifications.success("Item añadido correctamente!");
     } catch (err) {
@@ -38,10 +29,6 @@ export function useAddItemForm({ db, onItemAdded }: UseAddItemFormProps) {
   };
 
   return {
-    title,
-    setTitle,
-    description,
-    setDescription,
     handleAddItem,
     addItem,
   };

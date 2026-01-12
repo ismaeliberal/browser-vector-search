@@ -15,14 +15,14 @@ interface ImportProgress {
 }
 
 interface UseMovieImportProps {
-  isReady: boolean;
+  isDbReady: boolean;
   addItem: (title: string, description: string) => Promise<void>;
   loadItems: () => Promise<void>;
   setActiveTab: (tab: "add" | "search" | "list") => void;
 }
 
 export function useMovieImport({
-  isReady,
+  isDbReady,
   addItem,
   loadItems,
   setActiveTab,
@@ -34,7 +34,7 @@ export function useMovieImport({
   });
 
   const handleImportMovies = async () => {
-    if (!isReady) {
+    if (!isDbReady) {
       notifications.error("Database is not ready yet");
       return;
     }

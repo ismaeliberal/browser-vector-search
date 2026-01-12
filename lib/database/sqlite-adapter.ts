@@ -204,9 +204,9 @@ export class SQLiteAdapter implements SQLite {
   async initVectorSearch(): Promise<void> {
     try {
       this.log("Initializing vector search...");
-      // Initialize the vector index with FLOAT32 type and 512 dimensions
+      // Initialize the vector index with FLOAT32 type and 1024 dimensions (Qwen3)
       await this.query(
-        "SELECT vector_init('embeddings', 'vector', 'type=FLOAT32,dimension=512');",
+        "SELECT vector_init('embeddings', 'vector', 'type=FLOAT32,dimension=1024');",
         []
       );
       this.log("✅ Vector search initialized");

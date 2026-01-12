@@ -1,52 +1,54 @@
+"use client";
+
+import { useState } from "react";
 import { FormLabel } from "./ui/FormLabel";
 import { FormInput } from "./ui/FormInput";
 import { Button } from "./ui/Button";
 
 interface SearchFormProps {
-  searchQuery: string;
-  onSearchQueryChange: (value: string) => void;
-  onSubmit: (e: React.FormEvent) => void;
+  onSearch: (query: string) => Promise<void>;
   onClear: () => void;
-  isReady: boolean;
   isSearching: boolean;
-  hasResults: boolean;
 }
 
 export function SearchForm({
-  searchQuery,
-  onSearchQueryChange,
-  onSubmit,
+  onSearch,
   onClear,
-  isReady,
   isSearching,
-  hasResults,
 }: SearchFormProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchQuery.trim()) return;
+
+    try {
+      await onSearch(searchQuery);
+    } catch (err) {
+      console.error("Search error:", err);
+    }
+  };
+
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4">
       <div>
         <FormLabel htmlFor="search-query">Search Query</FormLabel>
         <FormInput
           id="search-query"
           type="text"
           value={searchQuery}
-          onChange={(e) => onSearchQueryChange(e.target.value)}
+          onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search by title or description..."
           required
         />
       </div>
       <div className="flex gap-2">
-        <Button
-          type="submit"
-          disabled={!isReady || isSearching}
-          className="flex-1"
-        >
+        <Button type="submit" disabled={isSearching} className="flex-1">
           {isSearching ? "Searching..." : "Search"}
         </Button>
-        {hasResults && (
-          <Button type="button" onClick={onClear} variant="secondary">
-            Clear
-          </Button>
-        )}
+        <Button type="button" onClick={onClear} variant="secondary">
+          Clear
+        </Button>
       </div>
     </form>
   );

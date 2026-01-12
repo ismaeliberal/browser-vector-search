@@ -1,0 +1,6 @@
+---
+alwaysApply: true
+description: "Evita crear ficheros de resument"
+---
+
+No crees ningun fichero .md de resumen ni analisis a no ser que el usuario lo solicite de forma explicita

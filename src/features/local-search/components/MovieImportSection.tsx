@@ -1,7 +1,6 @@
 import { Button } from "./ui/Button";
 
 interface MovieImportSectionProps {
-  isReady: boolean;
   isImporting: boolean;
   importProgress: {
     current: number;
@@ -11,7 +10,6 @@ interface MovieImportSectionProps {
 }
 
 export function MovieImportSection({
-  isReady,
   isImporting,
   importProgress,
   onImport,
@@ -47,11 +45,7 @@ export function MovieImportSection({
           </div>
         )}
 
-        <Button
-          onClick={onImport}
-          disabled={!isReady || isImporting}
-          variant="secondary"
-        >
+        <Button onClick={onImport} disabled={isImporting} variant="secondary">
           {isImporting ? "Importing..." : "Import Movies from JSON"}
         </Button>
       </div>

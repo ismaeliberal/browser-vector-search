@@ -50,3 +50,10 @@ public/sqlite3.js
 # playwright
 playwright-report/
 test-results/
+
+# python embedding tests
+python-embedding-tests/models/
+python-embedding-tests/results/embeddings_cache/
+python-embedding-tests/__pycache__/
+python-embedding-tests/**/__pycache__/
+python-embedding-tests/**/*.pyc

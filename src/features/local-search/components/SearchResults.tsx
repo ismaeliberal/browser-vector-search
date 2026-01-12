@@ -9,17 +9,18 @@ interface SearchResultsProps {
   hasVectorSearch: boolean;
 }
 
+export function hasSearchResults(
+  results: CombinedSearchResults | null
+): results is CombinedSearchResults {
+  if (!results) return false;
+  return results.text.length > 0 || results.vector.length > 0;
+}
+
 export function SearchResults({
   results,
   hasVectorSearch,
 }: SearchResultsProps) {
-  if (!results) {
-    return null;
-  }
-
-  const hasAnyResults = results.text.length > 0 || results.vector.length > 0;
-
-  if (!hasAnyResults) {
+  if (!hasSearchResults(results)) {
     return null;
   }
 
@@ -48,7 +49,7 @@ export function SearchResults({
           {!hasVectorSearch ? (
             <EmptyStateMessage
               variant="warning"
-              message="Vector search not available. Configure NEXT_PUBLIC_OPENAI_API_KEY in .env.local"
+              message="Vector search not available."
             />
           ) : results.vector.length === 0 ? (
             <EmptyStateMessage message="No semantic matches found" />

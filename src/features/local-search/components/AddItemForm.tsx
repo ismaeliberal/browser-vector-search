@@ -1,34 +1,38 @@
+"use client";
+
+import { useState } from "react";
 import { FormLabel } from "./ui/FormLabel";
 import { FormInput } from "./ui/FormInput";
 import { FormTextarea } from "./ui/FormTextarea";
 import { Button } from "./ui/Button";
 
 interface AddItemFormProps {
-  title: string;
-  description: string;
-  onTitleChange: (value: string) => void;
-  onDescriptionChange: (value: string) => void;
-  onSubmit: (e: React.FormEvent) => void;
-  isReady: boolean;
+  onSubmit: (title: string, description: string) => Promise<void>;
 }
 
-export function AddItemForm({
-  title,
-  description,
-  onTitleChange,
-  onDescriptionChange,
-  onSubmit,
-  isReady,
-}: AddItemFormProps) {
+export function AddItemForm({ onSubmit }: AddItemFormProps) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !description.trim()) return;
+
+    await onSubmit(title, description);
+
+    setTitle("");
+    setDescription("");
+  };
+
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4">
       <div>
         <FormLabel htmlFor="title">Title</FormLabel>
         <FormInput
           id="title"
           type="text"
           value={title}
-          onChange={(e) => onTitleChange(e.target.value)}
+          onChange={(e) => setTitle(e.target.value)}
           placeholder="Enter a title..."
           required
         />
@@ -38,13 +42,13 @@ export function AddItemForm({
         <FormTextarea
           id="description"
           value={description}
-          onChange={(e) => onDescriptionChange(e.target.value)}
+          onChange={(e) => setDescription(e.target.value)}
           rows={4}
           placeholder="Enter a description..."
           required
         />
       </div>
-      <Button type="submit" disabled={!isReady} fullWidth>
+      <Button type="submit" fullWidth>
         Add Item
       </Button>
     </form>

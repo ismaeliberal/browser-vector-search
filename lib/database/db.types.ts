@@ -86,16 +86,6 @@ export interface DatabaseSystem {
   deleteItem(id: number): Promise<void>;
 
   /**
-   * Search items using traditional text matching (LIKE)
-   */
-  searchText(query: string, limit?: number): Promise<SearchResult[]>;
-
-  /**
-   * Search items using vector similarity
-   */
-  searchVector(query: string, limit?: number): Promise<SearchResult[]>;
-
-  /**
    * Search using both text and vector methods in parallel
    */
   searchBoth(query: string, limit?: number): Promise<CombinedSearchResults>;
@@ -114,6 +104,11 @@ export interface DatabaseSystem {
    * Close the database connection
    */
   close(): Promise<void>;
+
+  /**
+   * Delete the database completely from filesystem
+   */
+  deleteDatabase(): Promise<void>;
 }
 
 // ============================================================================
@@ -140,4 +135,7 @@ export interface DbContextType {
   combinedSearchResults: CombinedSearchResults | null;
   hasVectorSearch: boolean;
   clearSearch: () => void;
+
+  // Database management
+  deleteDatabase: () => Promise<void>;
 }

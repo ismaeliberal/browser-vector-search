@@ -20,6 +20,23 @@ const databaseExists = async (dbName: string): Promise<boolean> => {
   }
 };
 
+/**
+ * Delete a database from OPFS
+ * @param dbName - Name of the database (without extension)
+ */
+const deleteDatabase = async (dbName: string): Promise<void> => {
+  try {
+    const rootDir = await navigator.storage.getDirectory();
+    const filename = `${dbName}.sqlite3`;
+    await rootDir.removeEntry(filename);
+    console.log(`✅ Database ${filename} deleted from OPFS`);
+  } catch (error) {
+    console.error(`❌ Error deleting database ${dbName}:`, error);
+    throw error;
+  }
+};
+
 export const opfsUtils = {
   databaseExists,
+  deleteDatabase,
 };

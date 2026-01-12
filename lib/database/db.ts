@@ -8,7 +8,7 @@
 
 import { SQLiteAdapter } from "./sqlite-adapter";
 import { opfsUtils } from "./opfs-utils";
-import { generateEmbedding } from "@/src/features/local-search/services/embeddings.actions";
+import { generateEmbeddingCompat } from "@/lib/embeddings/webaiEmbeddings";
 import type {
   DatabaseSystem,
   Item,
@@ -87,32 +87,25 @@ class DatabaseManager implements DatabaseSystem {
 
       // Generate and store embedding if vector search is available
       if (this.isVectorReady) {
-        try {
-          const combinedText = `${title} ${description}`;
-          const result = await generateEmbedding(combinedText);
+        const combinedText = `${title} ${description}`;
+        const result = await generateEmbeddingCompat(combinedText);
 
-          if (!result.success) {
-            console.warn(
-              `⚠️ Item added but embedding generation failed: ${result.error}`
-            );
-          } else {
-            // Convert array to Float32Array for SQLite
-            const embedding = new Float32Array(result.embedding);
-
-            await this.adapter.query(
-              "INSERT INTO embeddings (item_id, vector) VALUES (?, ?)",
-              [itemId, embedding.buffer]
-            );
-
-            console.log(`✅ Item added with ID: ${itemId} (with embedding)`);
-          }
-        } catch (embeddingError) {
-          console.warn(
-            `⚠️ Item added but embedding generation failed:`,
-            embeddingError
+        if (!result.success) {
+          // Lanzar error si el modelo no está cargado o falla la generación
+          throw new Error(
+            `Failed to generate embedding: ${result.error}. Item was not added.`
           );
-          // Don't fail the entire operation if embedding generation fails
         }
+
+        // Convert array to Float32Array for SQLite
+        const embedding = new Float32Array(result.embedding);
+
+        await this.adapter.query(
+          "INSERT INTO embeddings (item_id, vector) VALUES (?, ?)",
+          [itemId, embedding.buffer]
+        );
+
+        console.log(`✅ Item added with ID: ${itemId} (with embedding)`);
       } else {
         console.log(`✅ Item added with ID: ${itemId} (no embedding)`);
       }
@@ -229,11 +222,11 @@ class DatabaseManager implements DatabaseSystem {
 
     try {
       // Generate embedding for query
-      const result = await generateEmbedding(query);
+      const result = await generateEmbeddingCompat(query);
 
       if (!result.success) {
-        console.error(`❌ Error generating query embedding: ${result.error}`);
-        return [];
+        // Lanzar error si el modelo no está cargado o falla la generación
+        throw new Error(`Failed to generate query embedding: ${result.error}`);
       }
 
       // Convert array to Float32Array for SQLite
@@ -357,6 +350,25 @@ class DatabaseManager implements DatabaseSystem {
       this.isInitialized = false;
       this.isVectorReady = false;
       console.log("✅ Database closed");
+    }
+  }
+
+  /**
+   * Delete the database completely from OPFS
+   * This will close the database and remove all files
+   */
+  async deleteDatabase(): Promise<void> {
+    try {
+      // Close the database first
+      await this.close();
+
+      // Delete from OPFS
+      await opfsUtils.deleteDatabase(this.dbName);
+
+      console.log("✅ Database completely deleted from filesystem");
+    } catch (error) {
+      console.error("❌ Error deleting database:", error);
+      throw error;
     }
   }
 }

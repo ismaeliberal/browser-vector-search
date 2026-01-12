@@ -7,23 +7,17 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "node scripts/copy-sqlite-wasm.js",
-    "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui",
-    "test:e2e:headed": "playwright test --headed",
-    "test:e2e:debug": "playwright test --debug",
-    "test:e2e:report": "playwright show-report"
+    "postinstall": "node scripts/copy-sqlite-wasm.js"
   },
   "dependencies": {
+    "@axols/webai-js": "^1.0.0",
     "@sqliteai/sqlite-wasm": "^3.50.4-sync.0.8.38-vector.0.9.27",
     "next": "16.1.0",
-    "openai": "^6.0.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "sonner": "^2.0.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.57.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
