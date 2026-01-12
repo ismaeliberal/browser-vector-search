@@ -13,7 +13,7 @@ import React, {
   useCallback,
 } from "react";
 import { db } from "./db";
-import type { DbContextType, Item, SearchResult } from "./db.types";
+import type { DbContextType, Item, CombinedSearchResults } from "./db.types";
 
 /* eslint-disable  @typescript-eslint/no-explicit-any */
 
@@ -28,7 +28,9 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [combinedSearchResults, setCombinedSearchResults] =
+    useState<CombinedSearchResults | null>(null);
+  const [hasVectorSearch, setHasVectorSearch] = useState(false);
 
   // Initialize database on mount
   useEffect(() => {
@@ -39,6 +41,7 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
 
         await db.ensureDatabase();
         setIsReady(db.isReady());
+        setHasVectorSearch(db.hasVectorSearch());
       } catch (err) {
         console.error("❌ Database initialization failed:", err);
         setError(
@@ -116,31 +119,33 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
     [isReady]
   );
 
-  // Search
-  const search = useCallback(
-    async (query: string, limit: number = 5): Promise<SearchResult[]> => {
+  // Search with both methods in parallel
+  const searchBoth = useCallback(
+    async (
+      query: string,
+      limit: number = 5
+    ): Promise<CombinedSearchResults> => {
       if (!isReady) {
         console.warn("Database not ready for search");
-        return [];
+        return { text: [], vector: [] };
       }
 
       if (!query || query.trim().length === 0) {
-        setSearchResults([]);
-        return [];
+        setCombinedSearchResults({ text: [], vector: [] });
+        return { text: [], vector: [] };
       }
 
       try {
         setIsSearching(true);
         setError(null);
 
-        const results = await db.search(query, limit);
-
-        setSearchResults(results);
+        const results = await db.searchBoth(query, limit);
+        setCombinedSearchResults(results);
         return results;
       } catch (err: any) {
-        console.error("Search error:", err);
+        console.error("Combined search error:", err);
         setError(err.message || "Search failed. Please try again.");
-        return [];
+        return { text: [], vector: [] };
       } finally {
         setIsSearching(false);
       }
@@ -150,7 +155,7 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
 
   // Clear search results
   const clearSearch = useCallback(() => {
-    setSearchResults([]);
+    setCombinedSearchResults(null);
     setError(null);
   }, []);
 
@@ -161,9 +166,10 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
     addItem,
     getAllItems,
     deleteItem,
-    search,
+    searchBoth,
     isSearching,
-    searchResults,
+    combinedSearchResults,
+    hasVectorSearch,
     clearSearch,
   };
 

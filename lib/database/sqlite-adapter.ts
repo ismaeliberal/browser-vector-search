@@ -170,7 +170,50 @@ export class SQLiteAdapter implements SQLite {
       []
     );
 
+    // Create embeddings table for vector search
+    await this.query(
+      `CREATE TABLE IF NOT EXISTS embeddings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL,
+        vector BLOB NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE
+      )`,
+      []
+    );
+
     this.log("✅ Schema created successfully");
+  }
+
+  /**
+   * Check if vector extension is available
+   */
+  async isVectorExtensionAvailable(): Promise<boolean> {
+    try {
+      const result = await this.query("SELECT vector_version();", []);
+      return result && result.length > 0 && result[0]["vector_version()"];
+    } catch (error) {
+      console.error("Vector extension not available:", error);
+      return false;
+    }
+  }
+
+  /**
+   * Initialize vector search for embeddings table
+   */
+  async initVectorSearch(): Promise<void> {
+    try {
+      this.log("Initializing vector search...");
+      // Initialize the vector index with FLOAT32 type and 512 dimensions
+      await this.query(
+        "SELECT vector_init('embeddings', 'vector', 'type=FLOAT32,dimension=512');",
+        []
+      );
+      this.log("✅ Vector search initialized");
+    } catch (error) {
+      console.error("Error initializing vector search:", error);
+      throw error;
+    }
   }
 
   private async getPromiserOrThrow(): Promise<

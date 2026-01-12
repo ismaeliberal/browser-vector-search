@@ -1,27 +1,74 @@
 import { ItemCard } from "./ui/ItemCard";
-import type { SearchResult } from "../types/local-search.types";
+import { EmptyStateMessage } from "./ui/EmptyStateMessage";
+import { SimilarityScore } from "./ui/SimilarityScore";
+import { SearchResultsSection } from "./ui/SearchResultsSection";
+import type { CombinedSearchResults } from "@/lib/database/db.types";
 
 interface SearchResultsProps {
-  results: SearchResult[];
+  results: CombinedSearchResults | null;
+  hasVectorSearch: boolean;
 }
 
-export function SearchResults({ results }: SearchResultsProps) {
-  if (results.length === 0) {
+export function SearchResults({
+  results,
+  hasVectorSearch,
+}: SearchResultsProps) {
+  if (!results) {
+    return null;
+  }
+
+  const hasAnyResults = results.text.length > 0 || results.vector.length > 0;
+
+  if (!hasAnyResults) {
     return null;
   }
 
   return (
-    <div className="space-y-3">
-      <h3 className="font-medium text-zinc-900 dark:text-zinc-100">
-        Results ({results.length})
-      </h3>
-      {results.map((result) => (
-        <ItemCard
-          key={result.id}
-          title={result.title}
-          description={result.description}
-        />
-      ))}
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Text Search Results */}
+        <SearchResultsSection title="Traditional LIKE search">
+          {results.text.length === 0 ? (
+            <EmptyStateMessage message="No exact matches found" />
+          ) : (
+            <div className="space-y-2">
+              {results.text.map((result) => (
+                <ItemCard
+                  key={`text-${result.id}`}
+                  title={result.title}
+                  description={result.description}
+                />
+              ))}
+            </div>
+          )}
+        </SearchResultsSection>
+
+        {/* Vector Search Results */}
+        <SearchResultsSection title="Semantic similarity search (AI-powered)">
+          {!hasVectorSearch ? (
+            <EmptyStateMessage
+              variant="warning"
+              message="Vector search not available. Configure NEXT_PUBLIC_OPENAI_API_KEY in .env.local"
+            />
+          ) : results.vector.length === 0 ? (
+            <EmptyStateMessage message="No semantic matches found" />
+          ) : (
+            <div className="space-y-2">
+              {results.vector.map((result) => (
+                <div key={`vector-${result.id}`} className="space-y-1">
+                  <ItemCard
+                    title={result.title}
+                    description={result.description}
+                  />
+                  {result.score !== undefined && (
+                    <SimilarityScore score={result.score} />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </SearchResultsSection>
+      </div>
     </div>
   );
 }

@@ -8,7 +8,13 @@
 
 import { SQLiteAdapter } from "./sqlite-adapter";
 import { opfsUtils } from "./opfs-utils";
-import type { DatabaseSystem, Item, SearchResult } from "./db.types";
+import { generateEmbedding } from "@/src/features/local-search/services/embeddings.actions";
+import type {
+  DatabaseSystem,
+  Item,
+  SearchResult,
+  CombinedSearchResults,
+} from "./db.types";
 
 /* eslint-disable  @typescript-eslint/no-explicit-any */
 
@@ -18,6 +24,7 @@ import type { DatabaseSystem, Item, SearchResult } from "./db.types";
 class DatabaseManager implements DatabaseSystem {
   private adapter: SQLiteAdapter | null = null;
   private isInitialized: boolean = false;
+  private isVectorReady: boolean = false;
   private readonly dbName: string = "bdprueba";
 
   /**
@@ -33,9 +40,23 @@ class DatabaseManager implements DatabaseSystem {
       this.adapter = new SQLiteAdapter(this.dbName, { debug: true });
       await this.adapter.init();
 
+      // Always run createSchema - it uses CREATE TABLE IF NOT EXISTS
+      // This ensures new tables (like embeddings) are created even if DB already exists
       if (!exists) {
         console.log("📦 Database doesn't exist, creating schema...");
-        await this.adapter.createSchema();
+      } else {
+        console.log("📦 Database exists, ensuring schema is up to date...");
+      }
+      await this.adapter.createSchema();
+
+      // Check if vector extension is available
+      this.isVectorReady = await this.adapter.isVectorExtensionAvailable();
+
+      if (this.isVectorReady) {
+        await this.adapter.initVectorSearch();
+        console.log("✅ Database ready with vector search");
+      } else {
+        console.warn("⚠️ Database ready but vector search unavailable");
       }
 
       this.isInitialized = true;
@@ -48,7 +69,7 @@ class DatabaseManager implements DatabaseSystem {
 
   /**
    * Add a new item with title and description
-   * Automatically generates and stores embedding
+   * Automatically generates and stores embedding if vector search is available
    */
   async addItem(title: string, description: string): Promise<number> {
     if (!this.isInitialized || !this.adapter) {
@@ -56,6 +77,7 @@ class DatabaseManager implements DatabaseSystem {
     }
 
     try {
+      // Insert item
       const insertResult = await this.adapter.query(
         "INSERT INTO items (title, description) VALUES (?, ?) RETURNING id",
         [title, description]
@@ -63,7 +85,38 @@ class DatabaseManager implements DatabaseSystem {
 
       const itemId = insertResult[0].id;
 
-      console.log(`✅ Item added with ID: ${itemId}`);
+      // Generate and store embedding if vector search is available
+      if (this.isVectorReady) {
+        try {
+          const combinedText = `${title} ${description}`;
+          const result = await generateEmbedding(combinedText);
+
+          if (!result.success) {
+            console.warn(
+              `⚠️ Item added but embedding generation failed: ${result.error}`
+            );
+          } else {
+            // Convert array to Float32Array for SQLite
+            const embedding = new Float32Array(result.embedding);
+
+            await this.adapter.query(
+              "INSERT INTO embeddings (item_id, vector) VALUES (?, ?)",
+              [itemId, embedding.buffer]
+            );
+
+            console.log(`✅ Item added with ID: ${itemId} (with embedding)`);
+          }
+        } catch (embeddingError) {
+          console.warn(
+            `⚠️ Item added but embedding generation failed:`,
+            embeddingError
+          );
+          // Don't fail the entire operation if embedding generation fails
+        }
+      } else {
+        console.log(`✅ Item added with ID: ${itemId} (no embedding)`);
+      }
+
       return itemId;
     } catch (error) {
       console.error("❌ Error adding item:", error);
@@ -112,7 +165,7 @@ class DatabaseManager implements DatabaseSystem {
    * Search items using traditional text matching (LIKE)
    * Searches in both title and description fields
    */
-  async search(query: string, limit: number = 5): Promise<SearchResult[]> {
+  async searchText(query: string, limit: number = 5): Promise<SearchResult[]> {
     if (!this.isInitialized || !this.adapter) {
       throw new Error("Database not initialized");
     }
@@ -144,12 +197,140 @@ class DatabaseManager implements DatabaseSystem {
         [searchPattern, searchPattern, searchPattern, searchPattern, limit]
       );
 
-      console.log(`✅ Found ${results.length} results for query: "${query}"`);
-      return results as SearchResult[];
+      console.log(
+        `✅ Text search: Found ${results.length} results for query: "${query}"`
+      );
+      return results.map((r) => ({ ...r, searchType: "text" as const }));
     } catch (error) {
-      console.error("❌ Error during search:", error);
+      console.error("❌ Error during text search:", error);
       throw error;
     }
+  }
+
+  /**
+   * Search items using vector similarity
+   */
+  async searchVector(
+    query: string,
+    limit: number = 5
+  ): Promise<SearchResult[]> {
+    if (!this.isInitialized || !this.adapter) {
+      throw new Error("Database not initialized");
+    }
+
+    if (!this.isVectorReady) {
+      console.warn("⚠️ Vector search not available");
+      return [];
+    }
+
+    if (!query || query.trim().length === 0) {
+      return [];
+    }
+
+    try {
+      // Generate embedding for query
+      const result = await generateEmbedding(query);
+
+      if (!result.success) {
+        console.error(`❌ Error generating query embedding: ${result.error}`);
+        return [];
+      }
+
+      // Convert array to Float32Array for SQLite
+      const queryVector = new Float32Array(result.embedding);
+
+      // First, check if we need to quantize the embeddings
+      // Quantization is needed for vector_quantize_scan to work
+      try {
+        await this.adapter.query(
+          "SELECT vector_quantize('embeddings', 'vector');",
+          []
+        );
+      } catch (quantizeError) {
+        // If quantization fails, it might already be quantized or there's no data
+        console.log("Quantization skipped or already done");
+      }
+
+      // Perform vector search using quantize_scan
+      const results = await this.adapter.query(
+        `SELECT 
+          e.id,
+          e.item_id,
+          i.title,
+          i.description,
+          v.distance
+        FROM embeddings AS e
+        JOIN vector_quantize_scan('embeddings', 'vector', vector_as_f32(?), ?) AS v 
+          ON e.id = v.rowid
+        JOIN items i 
+          ON e.item_id = i.id
+        ORDER BY v.distance ASC
+        LIMIT ?`,
+        [queryVector.buffer, limit, limit]
+      );
+
+      // Get min/max distances for normalization
+      const distances = results.map((r: any) => r.distance);
+      const minDistance = Math.min(...distances);
+      const maxDistance = Math.max(...distances);
+
+      const resultsWithScore = results.map((result: any) => {
+        const distance = result.distance;
+
+        // Since we're using quantized vectors (int8), distances are scaled
+        // The quantization process scales float values to int8 range (-128 to 127)
+        // So distances are much larger than normalized L2 distances
+        //
+        // For ranking purposes, the ORDER is correct (lower distance = more similar)
+        // For display, we normalize to 0-1 range using the observed min/max
+        const normalizedScore =
+          maxDistance > minDistance
+            ? 1 - (distance - minDistance) / (maxDistance - minDistance)
+            : 1;
+
+        return {
+          id: result.item_id,
+          title: result.title,
+          description: result.description,
+          distance: distance,
+          score: normalizedScore,
+          searchType: "vector" as const,
+        };
+      });
+
+      console.log(
+        `✅ Vector search: Found ${resultsWithScore.length} results for query: "${query}"`
+      );
+      return resultsWithScore;
+    } catch (error) {
+      console.error("❌ Error during vector search:", error);
+      // Return empty results instead of throwing - graceful degradation
+      // This allows text search to still work even if vector search fails
+      return [];
+    }
+  }
+
+  /**
+   * Search using both text and vector methods in parallel
+   */
+  async searchBoth(
+    query: string,
+    limit: number = 5
+  ): Promise<CombinedSearchResults> {
+    if (!query || query.trim().length === 0) {
+      return { text: [], vector: [] };
+    }
+
+    // Run both searches in parallel with individual error handling
+    const [textResults, vectorResults] = await Promise.allSettled([
+      this.searchText(query, limit),
+      this.searchVector(query, limit),
+    ]);
+
+    return {
+      text: textResults.status === "fulfilled" ? textResults.value : [],
+      vector: vectorResults.status === "fulfilled" ? vectorResults.value : [],
+    };
   }
 
   /**
@@ -160,6 +341,13 @@ class DatabaseManager implements DatabaseSystem {
   }
 
   /**
+   * Check if vector search is available
+   */
+  hasVectorSearch(): boolean {
+    return this.isVectorReady;
+  }
+
+  /**
    * Close the database
    */
   async close(): Promise<void> {
@@ -167,6 +355,7 @@ class DatabaseManager implements DatabaseSystem {
       await this.adapter.close();
       this.adapter = null;
       this.isInitialized = false;
+      this.isVectorReady = false;
       console.log("✅ Database closed");
     }
   }

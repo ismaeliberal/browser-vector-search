@@ -8,21 +8,40 @@ Una demostración práctica de:
 
 - **SQLite WASM**: Base de datos SQLite compilada a WebAssembly, corriendo 100% en el navegador
 - **OPFS**: Sistema de archivos privado del navegador para persistencia real (los datos sobreviven recargas)
-- **Búsqueda por texto**: Queries SQL con LIKE para buscar en título y descripción
+- **Búsqueda dual**: Compara búsqueda tradicional (texto LIKE) vs búsqueda vectorial semántica (OpenAI embeddings)
+- **Vector Search**: Extensión sqlite-vec para búsqueda por similitud en el navegador
 
 ## Quick Start
 
 ```bash
-# Instalar dependencias
+# 1. Instalar dependencias
 bun install
 # o npm install
 
-# Iniciar servidor de desarrollo
+# 2. Configurar OpenAI API Key (para búsqueda vectorial)
+cp .env.example .env.local
+# Edita .env.local y añade tu API key de OpenAI
+# Obtén tu key en: https://platform.openai.com/api-keys
+
+# 3. Iniciar servidor de desarrollo
 bun dev
 # o npm run dev
 ```
 
 Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
+
+### Configuración de OpenAI
+
+Para usar la búsqueda vectorial semántica, necesitas una API key de OpenAI:
+
+1. Crea una cuenta en [OpenAI](https://platform.openai.com/)
+2. Genera una API key en [API Keys](https://platform.openai.com/api-keys)
+3. Copia `.env.example` a `.env.local`
+4. Añade tu key: `OPENAI_API_KEY=sk-...`
+
+**Nota de Seguridad:** La API key de OpenAI se mantiene en el servidor (sin prefijo `NEXT_PUBLIC_`) para evitar exponerla en el cliente. La generación de embeddings se realiza mediante Server Actions de Next.js.
+
+El proyecto usa el modelo `text-embedding-3-small` con 512 dimensiones para generar embeddings.
 
 ## Scripts Disponibles
 

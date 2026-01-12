@@ -1,12 +1,18 @@
 "use client";
 
-import { useLocalSearch } from "../hooks/useLocalSearch";
+import { useDbState } from "../hooks/useDbState";
+import { useAddItemForm } from "../hooks/useAddItemForm";
+import { useSearchForm } from "../hooks/useSearchForm";
+import { useItems } from "../hooks/useItems";
+import { useTabs } from "../hooks/useTabs";
+import { useMovieImport } from "../hooks/useMovieImport";
 import { TabButton } from "./ui/TabButton";
 import { StatusBadge } from "./ui/StatusBadge";
 import { AddItemForm } from "./AddItemForm";
 import { SearchForm } from "./SearchForm";
 import { SearchResults } from "./SearchResults";
 import { ItemsList } from "./ItemsList";
+import { MovieImportSection } from "./MovieImportSection";
 
 export function LocalSearchContainer() {
   const {
@@ -14,22 +20,33 @@ export function LocalSearchContainer() {
     isLoading,
     error,
     isSearching,
-    searchResults,
+    combinedSearchResults,
+    hasVectorSearch,
     clearSearch,
+    db,
+  } = useDbState();
+
+  const { items, loadItems, handleDeleteItem } = useItems({ db });
+
+  const {
     title,
     setTitle,
     description,
     setDescription,
-    searchQuery,
-    setSearchQuery,
-    items,
-    activeTab,
-    setActiveTab,
-    loadItems,
     handleAddItem,
-    handleSearch,
-    handleDeleteItem,
-  } = useLocalSearch();
+    addItem,
+  } = useAddItemForm({ db, onItemAdded: loadItems });
+
+  const { searchQuery, setSearchQuery, handleSearch } = useSearchForm({ db });
+
+  const { activeTab, setActiveTab } = useTabs();
+
+  const { isImporting, importProgress, handleImportMovies } = useMovieImport({
+    isReady,
+    addItem,
+    loadItems,
+    setActiveTab,
+  });
 
   if (isLoading) {
     return (
@@ -65,7 +82,7 @@ export function LocalSearchContainer() {
           <div className="bg-zinc-900 dark:bg-zinc-950 text-white p-6">
             <h1 className="text-3xl font-bold mb-2">Local Search</h1>
             <p className="text-zinc-300">
-              SQLite WASM + OPFS + Text Search Demo
+              SQLite WASM + OPFS + Dual Search Demo (Text & Vector)
             </p>
             <div className="mt-4">
               <StatusBadge isReady={isReady} />
@@ -99,14 +116,23 @@ export function LocalSearchContainer() {
           {/* Content */}
           <div className="p-6">
             {activeTab === "add" && (
-              <AddItemForm
-                title={title}
-                description={description}
-                onTitleChange={setTitle}
-                onDescriptionChange={setDescription}
-                onSubmit={handleAddItem}
-                isReady={isReady}
-              />
+              <div className="space-y-6">
+                <AddItemForm
+                  title={title}
+                  description={description}
+                  onTitleChange={setTitle}
+                  onDescriptionChange={setDescription}
+                  onSubmit={handleAddItem}
+                  isReady={isReady}
+                />
+
+                <MovieImportSection
+                  isReady={isReady}
+                  isImporting={isImporting}
+                  importProgress={importProgress}
+                  onImport={handleImportMovies}
+                />
+              </div>
             )}
 
             {activeTab === "search" && (
@@ -118,9 +144,17 @@ export function LocalSearchContainer() {
                   onClear={clearSearch}
                   isReady={isReady}
                   isSearching={isSearching}
-                  hasResults={searchResults.length > 0}
+                  hasResults={
+                    combinedSearchResults
+                      ? combinedSearchResults.text.length > 0 ||
+                        combinedSearchResults.vector.length > 0
+                      : false
+                  }
                 />
-                <SearchResults results={searchResults} />
+                <SearchResults
+                  results={combinedSearchResults}
+                  hasVectorSearch={hasVectorSearch}
+                />
               </div>
             )}
 

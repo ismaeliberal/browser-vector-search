@@ -44,6 +44,17 @@ export interface SearchResult {
   id: number;
   title: string;
   description: string;
+  distance?: number; // Only present in vector search results
+  score?: number; // Only present in vector search results (1 - distance)
+  searchType?: "text" | "vector"; // Type of search that produced this result
+}
+
+/**
+ * Combined search results from both text and vector search
+ */
+export interface CombinedSearchResults {
+  text: SearchResult[];
+  vector: SearchResult[];
 }
 
 // ============================================================================
@@ -75,14 +86,29 @@ export interface DatabaseSystem {
   deleteItem(id: number): Promise<void>;
 
   /**
-   * Search items using text matching
+   * Search items using traditional text matching (LIKE)
    */
-  search(query: string, limit?: number): Promise<SearchResult[]>;
+  searchText(query: string, limit?: number): Promise<SearchResult[]>;
+
+  /**
+   * Search items using vector similarity
+   */
+  searchVector(query: string, limit?: number): Promise<SearchResult[]>;
+
+  /**
+   * Search using both text and vector methods in parallel
+   */
+  searchBoth(query: string, limit?: number): Promise<CombinedSearchResults>;
 
   /**
    * Check if database is ready
    */
   isReady(): boolean;
+
+  /**
+   * Check if vector search is available
+   */
+  hasVectorSearch(): boolean;
 
   /**
    * Close the database connection
@@ -109,8 +135,9 @@ export interface DbContextType {
   deleteItem: (id: number) => Promise<void>;
 
   // Search
-  search: (query: string, limit?: number) => Promise<SearchResult[]>;
+  searchBoth: (query: string, limit?: number) => Promise<CombinedSearchResults>;
   isSearching: boolean;
-  searchResults: SearchResult[];
+  combinedSearchResults: CombinedSearchResults | null;
+  hasVectorSearch: boolean;
   clearSearch: () => void;
 }
